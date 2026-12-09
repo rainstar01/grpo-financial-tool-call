@@ -28,6 +28,12 @@ import inspect
 import json
 import os
 import sys
+from pathlib import Path
+
+# 直接以脚本方式运行（accelerate launch src/ft/grpo_train.py）时，
+# sys.path 只有 src/ft，需要把 src 加进去才能导入 ft 包。
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import torch
 from datasets import load_dataset
@@ -77,13 +83,12 @@ def load_model_and_tokenizer(model_id: str):
 
     dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
 
-    # Linux 启用 HF hub kernels（liger）与 FlashAttention 2（若已安装）；
-    # Windows 没有 triton，必须关闭 kernels，否则训练时报 ModuleNotFoundError
-    is_linux = sys.platform.startswith("linux")
-    use_kernels = is_linux and torch.cuda.is_available()
+    # 无论什么系统都关闭 transformers Hub kernels（liger），
+    # 避免 triton / GPU 兼容问题（Windows 下会直接 ModuleNotFoundError: triton）
+    use_kernels = False
     model_kwargs = {"dtype": dtype, "use_kernels": use_kernels}
     if (
-        use_kernels
+        torch.cuda.is_available()
         and importlib.util.find_spec("flash_attn") is not None
         and torch.cuda.get_device_capability(0)[0] >= 8  # FlashAttention 2 需要 Ampere 及以上
     ):

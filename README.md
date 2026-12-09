@@ -21,14 +21,13 @@ uv sync
 
 torch 固定走 **cu130** 索引。如果机器驱动较旧，把 `[[tool.uv.index]]` 和 `[tool.uv.sources]` 里的 `cu130` 改成 `cu126`（兼容面更广）或对应版本后再 `uv sync`。
 
-内核加速按平台自动选择：
+内核设置：
 
-- **Linux**：自动启用 transformers Hub kernels（liger）并在检测到 `flash_attn` 时使用 FlashAttention 2（需要 Ampere 及以上 GPU）。安装 FlashAttention（可选，未安装时回退 SDPA）：
+- **所有平台**：脚本固定 `use_kernels=False`，关闭 transformers Hub kernels（liger），避免 triton / GPU 兼容问题（Windows 下会直接报 `ModuleNotFoundError: No module named 'triton'`）。
+- **Attention**：仅在 CUDA 可用、检测到 `flash_attn` 且为 Ampere 及以上 GPU 时使用 FlashAttention 2，否则回退 SDPA。安装 FlashAttention（可选）：
   ```bash
   uv pip install flash-attn --no-build-isolation
   ```
-  如果 liger 内核与当前 GPU/triton 不兼容，设置 `USE_HUB_KERNELS=NO` 关闭。
-- **Windows**：没有 triton，脚本自动设置 `use_kernels=False`，避免 `ModuleNotFoundError: No module named 'triton'`。
 
 ## 数据集
 
