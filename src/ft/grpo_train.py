@@ -23,9 +23,11 @@ Qwen3-1.7B GRPO 微调（TRL + PEFT/LoRA）最小实现。
 """
 
 import argparse
+import importlib.util
 import inspect
 import json
 import os
+import sys
 
 import torch
 from datasets import load_dataset
@@ -74,8 +76,21 @@ def load_model_and_tokenizer(model_id: str):
         tokenizer.pad_token = tokenizer.eos_token
 
     dtype = torch.bfloat16 if torch.cuda.is_available() else torch.float32
-    # Windows 上没有 triton，禁用 HF hub kernels（liger），否则训练时会报 ModuleNotFoundError
-    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype, use_kernels=False)
+
+    # Linux 启用 HF hub kernels（liger）与 FlashAttention 2（若已安装）；
+    # Windows 没有 triton，必须关闭 kernels，否则训练时报 ModuleNotFoundError
+    is_linux = sys.platform.startswith("linux")
+    use_kernels = is_linux and torch.cuda.is_available()
+    model_kwargs = {"dtype": dtype, "use_kernels": use_kernels}
+    if (
+        use_kernels
+        and importlib.util.find_spec("flash_attn") is not None
+        and torch.cuda.get_device_capability(0)[0] >= 8  # FlashAttention 2 需要 Ampere 及以上
+    ):
+        model_kwargs["attn_implementation"] = "flash_attention_2"
+
+    model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
+    print(f"[model] use_kernels={use_kernels}, attn={model_kwargs.get('attn_implementation', 'sdpa')}")
     return model, tokenizer
 
 
@@ -132,10 +147,11 @@ def build_config(args) -> GRPOConfig:
 def main():
     args = parse_args()
 
-    if (args.batch_size * args.grad_accum) % args.num_generations != 0:
+    world_size = int(os.environ.get("WORLD_SIZE", 1))
+    if (args.batch_size * args.grad_accum * world_size) % args.num_generations != 0:
         raise SystemExit(
-            "batch_size * grad_accum 必须能被 num_generations 整除 "
-            f"(当前 {args.batch_size} * {args.grad_accum} vs {args.num_generations})"
+            "batch_size * grad_accum * world_size 必须能被 num_generations 整除 "
+            f"(当前 {args.batch_size} * {args.grad_accum} * {world_size} vs {args.num_generations})"
         )
 
     dataset = load_train_data(args.dataset, args.split).map(normalize_prompt)
@@ -174,8 +190,9 @@ def main():
     trainer = GRPOTrainer(**trainer_kwargs)
     trainer.train()
 
-    trainer.save_model(args.output_dir)
-    print(f"LoRA adapter saved to {args.output_dir}")
+    if trainer.is_world_process_zero():  # 多卡时只让主进程写盘
+        trainer.save_model(args.output_dir)
+        print(f"LoRA adapter saved to {args.output_dir}")
 
 
 if __name__ == "__main__":
