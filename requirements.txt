@@ -5,13 +5,12 @@
 # 用法：
 #   conda create -n ft python=3.13 -y
 #   conda activate ft
-#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130
+#   pip install -r requirements.txt
 #
 # 说明：
-#   - torch/torchvision/torchaudio 为 +cu130 本地版本，PyPI 上没有，
-#     需要额外指定 PyTorch 官方索引（即上面命令中的 --extra-index-url）
-#   - 不要用 conda install pytorch，统一用 pip，否则装不到 +cu130 轮子
-#   - 驱动过旧导致 cu130 不可用时，改用 cu126/对应版本并调整 torch 版本
+#   - 使用 PyPI 默认版本：Linux 的 torch wheel 自带 CUDA 13（依赖 cuda-toolkit 13.0.3 / nvidia-*-cu13）；
+#     Windows 的 PyPI torch 是 CPU 版，如需要 CUDA 请改用 PyTorch 官方 cu130 索引
+#   - 不要用 conda install pytorch，统一用 pip
 #   - 安装后验证：python -c "import trl, transformers; print(trl.__version__, transformers.__version__)"
 #     应为 1.19.0 5.27.0
 
@@ -78,9 +77,9 @@ shellingham==1.5.4
 sympy==1.14.0
 tokenizers==0.23.3
 tomlkit==0.15.3
-torch==2.14.1+cu130
-torchaudio==2.11.0+cu130
-torchvision==0.29.1+cu130
+torch==2.14.1
+torchaudio==2.11.0
+torchvision==0.29.1
 tqdm==4.70.1
 transformers==5.27.0
 triton==3.8.0 ; python_full_version < '3.15' and sys_platform == 'linux'
