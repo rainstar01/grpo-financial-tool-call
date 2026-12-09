@@ -12,6 +12,17 @@
 uv sync
 ```
 
+也可以使用 conda + `requirements.txt`（版本已锁定）：
+
+```bash
+conda create -n ft python=3.13 -y
+conda activate ft
+pip install -r requirements.txt
+```
+
+> 运行前务必确认 `which accelerate` / `which python` 指向 `ft` 环境。否则 `accelerate launch` 会用系统 Python（常见为 TRL 0.29.x），在 transformers 5.x 下 rollout 阶段会报
+> `AttributeError: This tokenizer does not have a response_template`。脚本启动时会打印 `[env]` 并拦截过旧的 TRL。
+
 默认从官方 PyPI 下载普通 Python 包；`pyproject.toml` 中 torch / torchvision / torchaudio 固定走 PyTorch 官方 **cu130** 索引。
 
 如果机器驱动较旧，把 `[[tool.uv.index]]` 和 `[tool.uv.sources]` 里的 `cu130` 改成 `cu126`（兼容面更广）或对应版本后再 `uv sync`。

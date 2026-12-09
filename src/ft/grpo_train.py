@@ -39,6 +39,8 @@ if __package__ in (None, ""):
 os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 
 import torch
+import transformers
+import trl
 from datasets import load_dataset
 from peft import LoraConfig
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -51,6 +53,31 @@ SYSTEM_PROMPT = (
     "You are a financial assistant. For every user request, call exactly one of the "
     "provided tools with all required arguments. Do not answer in plain text."
 )
+
+MIN_TRL_VERSION = "1.19.0"
+
+
+def check_environment():
+    """提前拦截旧的 TRL，避免在 rollout 阶段才因 response_template 崩溃。"""
+    print(
+        f"[env] python={sys.version.split()[0]} "
+        f"trl={trl.__version__} transformers={transformers.__version__}"
+    )
+    try:
+        from packaging.version import Version
+
+        too_old = Version(trl.__version__) < Version(MIN_TRL_VERSION)
+    except Exception:  # 版本号无法解析时不拦截
+        too_old = False
+    if too_old:
+        raise SystemExit(
+            f"当前 TRL {trl.__version__} 太旧（需要 >= {MIN_TRL_VERSION}）。"
+            "TRL 0.29.x 在 transformers >= 5 下会因 tokenizer 缺少 response_template "
+            "在第一次 rollout 时崩溃。\n"
+            "请先激活项目环境再运行，例如：conda activate ft && "
+            "accelerate launch --num_processes 1 src/ft/grpo_train.py；"
+            "或安装锁定版本：pip install -r requirements.txt"
+        )
 
 
 def parse_args():
@@ -103,7 +130,7 @@ def load_model_and_tokenizer(model_id: str):
         and importlib.util.find_spec("flash_attn") is not None
         and torch.cuda.get_device_capability(0)[0] >= 8  # FlashAttention 2 需要 Ampere 及以上
     ):
-        model_kwargs["attn_implementation"] = "flash_attention_2"
+        model_kwargs["attn_implementation"] = "sdpa"
 
     model = AutoModelForCausalLM.from_pretrained(model_id, **model_kwargs)
     print(f"[model] use_kernels={use_kernels}, attn={model_kwargs.get('attn_implementation', 'sdpa')}")
@@ -165,6 +192,7 @@ def build_config(args) -> GRPOConfig:
 
 def main():
     args = parse_args()
+    check_environment()
 
     world_size = int(os.environ.get("WORLD_SIZE", 1))
     if args.num_generations < 2:
