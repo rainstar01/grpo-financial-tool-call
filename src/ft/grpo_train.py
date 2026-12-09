@@ -61,11 +61,11 @@ def parse_args():
     parser.add_argument("--split", default="train")
     parser.add_argument("--output_dir", default="outputs/qwen3-1.7b-grpo")
     parser.add_argument("--epochs", type=float, default=4, help="训练轮数")
-    parser.add_argument("--batch_size", type=int, default=32)
-    parser.add_argument("--grad_accum", type=int, default=8)
-    parser.add_argument("--num_generations", type=int, default=8)
+    parser.add_argument("--batch_size", type=int, default=1)
+    parser.add_argument("--grad_accum", type=int, default=4)
+    parser.add_argument("--num_generations", type=int, default=4)
     parser.add_argument("--lr", type=float, default=1e-5)
-    parser.add_argument("--max_completion_length", type=int, default=512)
+    parser.add_argument("--max_completion_length", type=int, default=256)
     return parser.parse_args()
 
 

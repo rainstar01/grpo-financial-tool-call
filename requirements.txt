@@ -1,0 +1,93 @@
+# ft 依赖（由 uv.lock 精确导出，版本已锁定）
+#
+# 目标环境：Linux + NVIDIA GPU + Python 3.13（项目要求 requires-python >= 3.13）
+#
+# 用法：
+#   conda create -n ft python=3.13 -y
+#   conda activate ft
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130
+#
+# 说明：
+#   - torch/torchvision/torchaudio 为 +cu130 本地版本，PyPI 上没有，
+#     需要额外指定 PyTorch 官方索引（即上面命令中的 --extra-index-url）
+#   - 不要用 conda install pytorch，统一用 pip，否则装不到 +cu130 轮子
+#   - 驱动过旧导致 cu130 不可用时，改用 cu126/对应版本并调整 torch 版本
+#   - 安装后验证：python -c "import trl, transformers; print(trl.__version__, transformers.__version__)"
+#     应为 1.19.0 5.27.0
+
+accelerate==1.16.0
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0 ; sys_platform != 'emscripten'
+click==8.5.1
+colorama==0.4.6 ; sys_platform == 'win32'
+cuda-bindings==13.4.4 ; python_full_version < '3.15' and sys_platform == 'linux'
+cuda-pathfinder==1.8.4 ; python_full_version < '3.15' and sys_platform == 'linux'
+cuda-toolkit==13.0.3.0 ; sys_platform == 'linux'
+datasets==5.2.0
+dill==0.4.1
+filelock==4.2.4
+fsspec==2026.9.0
+h11==0.16.0 ; sys_platform != 'emscripten'
+hf-xet==1.8.0 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
+httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httpx2==2.18.1
+httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
+huggingface-hub==2.6.0
+idna==3.21
+jinja2==3.1.6
+kernels==0.19.1
+markdown-it-py==4.3.0
+markupsafe==3.0.3
+mdurl==0.1.2
+mpmath==1.3.0
+multiprocess==0.70.19
+networkx==3.7
+numpy==2.5.4
+nvidia-cublas==13.1.1.3 ; sys_platform == 'linux'
+nvidia-cuda-cupti==13.0.85 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cuda-nvrtc==13.0.88 ; sys_platform == 'linux'
+nvidia-cuda-runtime==13.0.96 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cudnn-cu13==9.24.0.43 ; sys_platform == 'linux'
+nvidia-cufft==12.0.0.61 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cufile==1.15.1.6 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-curand==10.4.0.35 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cusolver==12.0.4.66 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cusparse==12.6.3.3 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-cusparselt-cu13==0.8.1 ; sys_platform == 'linux'
+nvidia-nccl-cu13==2.30.7 ; sys_platform == 'linux'
+nvidia-nvjitlink==13.4.92 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+nvidia-nvshmem-cu13==3.4.5 ; sys_platform == 'linux'
+nvidia-nvtx==13.0.85 ; (platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')
+packaging==26.4
+pandas==3.1.2
+peft==0.22.0
+pillow==13.0.0
+psutil==7.2.2
+pyarrow==26.0.1
+pydantic==2.14.4
+pydantic-core==2.50.5
+pygments==2.21.0
+python-dateutil==4.0.0
+pyyaml==6.0.4
+regex==2026.12.6
+rich==15.0.0
+safetensors==0.8.0
+setuptools==78.1.0
+shellingham==1.5.4
+sympy==1.14.0
+tokenizers==0.23.3
+tomlkit==0.15.3
+torch==2.14.1+cu130
+torchaudio==2.11.0+cu130
+torchvision==0.29.1+cu130
+tqdm==4.70.1
+transformers==5.27.0
+triton==3.8.0 ; python_full_version < '3.15' and sys_platform == 'linux'
+trl==1.19.0
+truststore==0.10.5 ; sys_platform != 'emscripten'
+typer==0.29.3
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+xxhash==4.1.0

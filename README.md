@@ -12,14 +12,9 @@
 uv sync
 ```
 
-默认从国内镜像下载依赖：
+默认从官方 PyPI 下载普通 Python 包；`pyproject.toml` 中 torch / torchvision / torchaudio 固定走 PyTorch 官方 **cu130** 索引。
 
-- 普通 Python 包：清华 PyPI 镜像 `https://pypi.tuna.tsinghua.edu.cn/simple`
-- torch / torchvision / torchaudio：南京大学 PyTorch 镜像 `https://mirrors.nju.edu.cn/pytorch/whl/cu130`
-
-镜像配置在 `pyproject.toml` 的 `[[tool.uv.index]]` 中，修改后执行 `uv lock` 更新 `uv.lock` 再 `uv sync`。若镜像不可用，可换成注释里的备用地址（阿里云 PyPI、上海交大 PyTorch 镜像）。
-
-torch 固定走 **cu130** 索引。如果机器驱动较旧，把 `[[tool.uv.index]]` 和 `[tool.uv.sources]` 里的 `cu130` 改成 `cu126`（兼容面更广）或对应版本后再 `uv sync`。
+如果机器驱动较旧，把 `[[tool.uv.index]]` 和 `[tool.uv.sources]` 里的 `cu130` 改成 `cu126`（兼容面更广）或对应版本后再 `uv sync`。
 
 内核设置：
 
