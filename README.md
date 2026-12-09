@@ -3,7 +3,7 @@
 用 TRL + PEFT/LoRA 对 **Qwen3-1.7B** 做 GRPO 微调，训练模型在金融问题中正确发起工具调用（JSON 格式、参数、结果）。
 
 - 工具集：`src/ft/tool_funcs/financial_tools_complex.py`（8 个金融计算工具），用法见 [tool_funcs/README.md](src/ft/tool_funcs/README.md)
-- 奖励函数：`src/ft/rewards/financial_tools_reward_v2.py`（JSON 0.1 + 调用结构 0.1 + 结果 0.8），旧版说明见 [rewards/README.md](src/ft/rewards/README.md)
+- 奖励函数：`src/ft/rewards/financial_tools_reward_v2.py`（JSON 0.1 + 调用结构 0.1（含参数匹配率）+ 工具结果 0.8），旧版说明见 [rewards/README.md](src/ft/rewards/README.md)
 - 训练脚本：`src/ft/grpo_train.py`
 
 ## 环境
@@ -62,11 +62,14 @@ uv run python -m ft.grpo_train
 | `--dataset` | `dataset/train.jsonl` | JSONL 路径或 HF dataset 名 |
 | `--output_dir` | `outputs/qwen3-1.7b-grpo` | LoRA adapter 输出目录 |
 | `--epochs` | 4 | 训练轮数 |
-| `--batch_size` | 32 | **每张卡**每步的 prompt 数 |
-| `--grad_accum` | 8 | 梯度累积步数，同时决定生成批次大小 |
+| `--batch_size` | 1 | 每个 micro-step 的 completion 数（不是 prompt 数） |
+| `--grad_accum` | 8 | 梯度累积步数；同时等于 `steps_per_generation`，决定一次生成块大小 |
 | `--num_generations` | 8 | 每个 prompt 采样条数（GRPO group size） |
 | `--lr` | 1e-5 | 学习率 |
-| `--max_completion_length` | 512 | 单条完成的最大 token 数 |
+| `--max_completion_length` | 1024 | 单条完成的最大 token 数（含 tool call 与工具结果后的续写） |
+| `--temperature` | 1.2 | 采样温度；组内奖励方差为 0 时调高 |
+| `--top_p` | 1.0 | nucleus 采样 |
+| `--top_k` | 0 | top-k 采样（0 表示关闭） |
 
 单卡命令（使用脚本默认参数）：
 
@@ -80,22 +83,41 @@ uv run python -m ft.grpo_train
 uv run accelerate launch --num_processes 1 src/ft/grpo_train.py
 ```
 
-## 显存说明（重要）
+## 显存与 batch 语义（重要）
 
-TRL 1.19 的 GRPO 中：
+TRL 1.19 中 `steps_per_generation` 默认等于 `grad_accum`：
 
-- 单步训练序列数 = `batch_size × num_generations`
-- 一次生成块的序列数 = `batch_size × steps_per_generation × num_generations`，而 `steps_per_generation` 默认等于 `grad_accum`
-- 也就是说 **`grad_accum` 不只是梯度累积，还会放大生成批次**
+- 一次生成块的 completion 数 = `batch_size × grad_accum × 卡数`
+- 其中不同 prompt 数 = 上面的值 ÷ `num_generations`
+- GRPO 的组内比较发生在"同一 prompt 的 `num_generations` 条采样"之间
 
-Qwen3 词表 151,936，bf16 下 16 条 512-token 序列的 logits 约 2.3 GiB，8GB 显卡很容易 OOM。调参优先级：
+注意：8 个工具的 schema 会让每条 prompt 约 **5.8k token**（实测 5777~5931）。
+Qwen3-1.7B 每 token 的 KV cache 约 112 KiB：
 
-1. 降 `--num_generations`、`--grad_accum`（直接减少并发生成的序列数）
-2. 降 `--max_completion_length`
-3. 设置 `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True` 减少碎片
-4. 仍不够时考虑 4-bit QLoRA 或换更大显存的机器
+- 1 条序列（~5820 prompt + ~400 completion）≈ 0.65 GiB KV
+- 8 条 ≈ 5.2 GiB；16 条 ≈ 10.4 GiB；32 条 ≈ 21 GiB（再加权重/激活基本必 OOM）
 
-> 脚本默认值较大（batch=32、grad_accum=8、num_generations=8，单步 256 条序列），8GB 单卡会 OOM；显存不足时请显式调小，例如 `--batch_size 1 --grad_accum 2 --num_generations 2 --max_completion_length 384`。
+脚本默认 `batch_size=1, grad_accum=8, num_generations=8`：一次生成 8 条（1 个 prompt × 8），约 5.2 GiB KV，24GB 卡可跑。
+
+调参优先级：
+
+1. 24GB 卡把 `batch_size × grad_accum` 控制在 8~12 条
+2. `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`（脚本已默认设置）
+3. 仍 OOM 时降低 `--max_completion_length` 或 `--num_generations`，或精简工具 docstring 以缩短 prompt
+
+## 训练没有梯度（奖励方差为 0）
+
+如果日志长期出现：
+
+- `rewards/reward_func/std = 0`
+- `frac_reward_zero_std = 1`
+- `loss = 0`、`grad_norm = 0`
+
+说明同一 prompt 的 `num_generations` 条采样拿到了相同 reward，GRPO advantage 恒为 0，参数不会更新。常见原因是模型对 tool-call JSON 过于自信（entropy 很低），组内输出几乎相同。处理：
+
+1. 提高 `--temperature`（如 1.3~1.5），保持 `--top_p 1.0 --top_k 0`
+2. reward 已用 `ground_truth` 计算参数匹配率，提供连续的结构分（0~0.1），参数有细微差异时即可产生梯度
+3. 仍无方差时增大 `--num_generations`，或检查该 prompt 是否过易/过难（整组 1.0 或整组 0.2）
 
 ## 多卡训练
 

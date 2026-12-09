@@ -35,6 +35,9 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# 减少 CUDA 显存碎片（必须在 torch / CUDA 初始化前设置）
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import torch
 from datasets import load_dataset
 from peft import LoraConfig
@@ -62,10 +65,18 @@ def parse_args():
     parser.add_argument("--output_dir", default="outputs/qwen3-1.7b-grpo")
     parser.add_argument("--epochs", type=float, default=4, help="训练轮数")
     parser.add_argument("--batch_size", type=int, default=1)
-    parser.add_argument("--grad_accum", type=int, default=4)
-    parser.add_argument("--num_generations", type=int, default=4)
+    parser.add_argument("--grad_accum", type=int, default=8)
+    parser.add_argument("--num_generations", type=int, default=8)
     parser.add_argument("--lr", type=float, default=1e-5)
-    parser.add_argument("--max_completion_length", type=int, default=256)
+    parser.add_argument("--max_completion_length", type=int, default=1024)
+    parser.add_argument(
+        "--temperature",
+        type=float,
+        default=1.2,
+        help="采样温度；组内奖励方差为 0 时可调高（如 1.3~1.5）以增加探索",
+    )
+    parser.add_argument("--top_p", type=float, default=1.0)
+    parser.add_argument("--top_k", type=int, default=0)
     return parser.parse_args()
 
 
@@ -129,6 +140,9 @@ def build_config(args) -> GRPOConfig:
         save_total_limit=2,
         bf16=torch.cuda.is_available(),
         activation_checkpointing=True,
+        temperature=args.temperature,
+        top_p=args.top_p,
+        top_k=args.top_k,
         report_to="none",
         # Qwen3 关闭 thinking，输出更稳定，便于 exact match 评估
         chat_template_kwargs={"enable_thinking": False},
@@ -153,11 +167,20 @@ def main():
     args = parse_args()
 
     world_size = int(os.environ.get("WORLD_SIZE", 1))
+    if args.num_generations < 2:
+        raise SystemExit("--num_generations 必须 >= 2，否则组内奖励方差为 0，GRPO 无法学习")
     if (args.batch_size * args.grad_accum * world_size) % args.num_generations != 0:
         raise SystemExit(
             "batch_size * grad_accum * world_size 必须能被 num_generations 整除 "
             f"(当前 {args.batch_size} * {args.grad_accum} * {world_size} vs {args.num_generations})"
         )
+
+    block = args.batch_size * args.grad_accum * world_size
+    print(
+        f"[batch] 一次生成块 = {block} 条 completion "
+        f"({block // args.num_generations} 个 prompt × {args.num_generations} 条采样)；"
+        f"temperature={args.temperature}, max_completion_length={args.max_completion_length}"
+    )
 
     dataset = load_train_data(args.dataset, args.split).map(normalize_prompt)
     if "answer" not in dataset.column_names:
