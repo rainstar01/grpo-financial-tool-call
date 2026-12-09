@@ -23,9 +23,16 @@ ft = "ft.grpo_train:main"
 requires = ["uv_build>=0.12.24,<0.13.0"]
 build-backend = "uv_build"
 
+# 默认 PyPI 索引使用清华镜像（备用：https://mirrors.aliyun.com/pypi/simple）
+[[tool.uv.index]]
+name = "pypi-tuna"
+url = "https://pypi.tuna.tsinghua.edu.cn/simple"
+default = true
+
+# PyTorch cu130 轮子使用南京大学镜像（备用：https://mirror.sjtu.edu.cn/pytorch-wheels/cu130）
 [[tool.uv.index]]
 name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
+url = "https://mirrors.nju.edu.cn/pytorch/whl/cu130"
 explicit = true
 
 [tool.uv.sources]
